@@ -1,0 +1,292 @@
+import numpy as np
+import pandas as pd
+
+# 1. DANE
+def wczytaj_dane(test_ratio=0.15):
+    df = pd.read_csv(r'Dane\House_Rent_Dataset.csv')
+
+    df = df.drop(columns=[
+        "Posted On",
+        "Point of Contact",
+        "Area Locality",
+        "Floor"
+    ])
+
+    df = pd.get_dummies(df)
+
+    X = df.drop(columns=["Rent"]).values.astype(float)
+    y = np.log1p(df["Rent"].values.astype(float))
+
+    idx = np.random.permutation(len(X))
+    n_test = int(len(X) * test_ratio)
+
+    X_train, X_test = X[idx[n_test:]], X[idx[:n_test]]
+    y_train, y_test = y[idx[n_test:]], y[idx[:n_test]]
+
+    # skalowanie X
+    m, s = X_train.mean(axis=0), X_train.std(axis=0) + 1e-8
+    X_train = (X_train - m) / s
+    X_test = (X_test - m) / s
+
+    # skalowanie y
+    y_mean = y_train.mean()
+    y_std = y_train.std() + 1e-8
+
+    y_train = (y_train - y_mean) / y_std
+    y_test = (y_test - y_mean) / y_std
+
+    return X_train, y_train, X_test, y_test, y_mean, y_std
+
+
+# 2. AKTYWACJE
+def relu(x): return np.maximum(0, x)
+def relu_p(x): return (x > 0).astype(float)
+
+def tanh(x): return np.tanh(x)
+def tanh_p(x): return 1 - np.tanh(x)**2
+
+def sigmoid(x): return 1 / (1 + np.exp(-np.clip(x, -20, 20)))
+def sigmoid_p(x):
+    s = sigmoid(x)
+    return s * (1 - s)
+
+def elu(x): return np.where(x > 0, x, np.exp(x) - 1)
+def elu_p(x): return np.where(x > 0, 1, np.exp(x))
+
+AKTYWACJE = {
+    "relu": (relu, relu_p),
+    "tanh": (tanh, tanh_p),
+    "sigmoid": (sigmoid, sigmoid_p),
+    "elu": (elu, elu_p)
+}
+
+
+# 3. INICJALIZACJA
+def inicjalizuj(rozmiary, metoda="xavier"):
+    p = {}
+    for i in range(len(rozmiary)-1):
+        n = rozmiary[i]
+
+        if metoda == "he":
+            scale = np.sqrt(2.0 / n)
+        elif metoda == "xavier":
+            scale = np.sqrt(1.0 / n)
+        elif metoda == "mala":
+            scale = 0.01
+        else:
+            scale = 1.0
+
+        p[f"W{i+1}"] = np.random.randn(n, rozmiary[i+1]) * scale
+        p[f"b{i+1}"] = np.zeros((1, rozmiary[i+1]))
+    return p
+
+
+# 4. FORWARD (NAPRAWIONY DROPOUT)
+def forward(X, p, L, act, dropout=0.0, training=True):
+    A = X
+    cache = {"A0": X}
+
+    for i in range(1, L+1):
+        Z = A @ p[f"W{i}"] + p[f"b{i}"]
+        Z = np.clip(Z, -20, 20)
+        cache[f"Z{i}"] = Z
+
+        if i < L:
+            A = act(Z)
+
+            if training and dropout > 0.0:
+                mask = (np.random.rand(*A.shape) > dropout)
+                A = A * mask / (1 - dropout)
+
+        else:
+            A = Z
+
+        cache[f"A{i}"] = A
+
+    return A.flatten(), cache
+
+
+# 5. BACKWARD
+def backward(y, pred, p, cache, L, act_p):
+    grads = {}
+    n = len(y)
+
+    dA = (pred - y).reshape(-1,1) / n
+
+    for i in range(L, 0, -1):
+        grads[f"dW{i}"] = cache[f"A{i-1}"].T @ dA
+        grads[f"db{i}"] = np.sum(dA, axis=0, keepdims=True)
+
+        if i > 1:
+            dA = dA @ p[f"W{i}"].T
+            dA *= act_p(cache[f"Z{i-1}"])
+
+    return grads
+
+
+# 6. R2
+def r2_score_real(y_true, y_pred, y_mean, y_std):
+    y_true = y_true * y_std + y_mean
+    y_pred = y_pred * y_std + y_mean
+
+    y_true = np.expm1(y_true)
+    y_pred = np.expm1(y_pred)
+
+    ss_res = np.sum((y_true - y_pred)**2)
+    ss_tot = np.sum((y_true - np.mean(y_true))**2)
+
+    return (1 - ss_res/(ss_tot+1e-8)) * 100
+
+
+# 7. TRENING
+def trenuj(X_tr, y_tr, X_te, y_te, y_mean, y_std,
+           rozmiary, lr, epoki, batch,
+           aktywacja, init, dropout=0.0):
+
+    L = len(rozmiary) - 1
+    p = inicjalizuj(rozmiary, init)
+    act, act_p = AKTYWACJE[aktywacja]
+
+    for _ in range(epoki):
+        idx = np.random.permutation(len(X_tr))
+
+        for s in range(0, len(X_tr), batch):
+            Xb = X_tr[idx[s:s+batch]]
+            yb = y_tr[idx[s:s+batch]]
+
+            pred, cache = forward(Xb, p, L, act, dropout, training=True)
+            grads = backward(yb, pred, p, cache, L, act_p)
+
+            for i in range(1, L+1):
+                p[f"W{i}"] -= lr * grads[f"dW{i}"]
+                p[f"b{i}"] -= lr * grads[f"db{i}"]
+
+    p_tr, _ = forward(X_tr, p, L, act, dropout=0.0, training=False)
+    p_te, _ = forward(X_te, p, L, act, dropout=0.0, training=False)
+
+    return (
+        r2_score_real(y_tr, p_tr, y_mean, y_std),
+        r2_score_real(y_te, p_te, y_mean, y_std)
+    )
+
+
+# 8. TEST PARAMETRU
+def testuj_parametr(nazwa, wartosci, X_tr, y_tr, X_te, y_te, y_mean, y_std, powtorzenia, baza):
+
+    wyniki = []
+
+    print(f"\n{'='*70}")
+    print(nazwa)
+    print(f"{'='*70}")
+    print(f"{'Wartość':>20} | {'Śr.train':>10} | {'Naj.train':>10} | {'Śr.test':>10} | {'Naj.test':>10}")
+    print("-"*70)
+
+    for wartosc in wartosci:
+        tr_l, te_l = [], []
+
+        for seed in range(powtorzenia):
+            np.random.seed(seed)
+
+            cfg = baza.copy()
+            cfg.update(wartosc)
+
+            r2t, r2v = trenuj(X_tr, y_tr, X_te, y_te, y_mean, y_std, **cfg)
+
+            tr_l.append(r2t)
+            te_l.append(r2v)
+
+        sr_tr  = np.mean(tr_l)
+        naj_tr = np.max(tr_l)
+        sr_te  = np.mean(te_l)
+        naj_te = np.max(te_l)
+
+        print(f"{str(wartosc):>20} | {sr_tr:>9.2f} | {naj_tr:>9.2f} | {sr_te:>9.2f} | {naj_te:>9.2f}")
+
+        wyniki.append({
+            "parametr": nazwa,
+            "wartosc": str(wartosc),
+            "sr_train": round(sr_tr, 2),
+            "naj_train": round(naj_tr, 2),
+            "sr_test": round(sr_te, 2),
+            "naj_test": round(naj_te, 2),
+        })
+
+    return wyniki
+
+
+# START
+X_train, y_train, X_test, y_test, y_mean, y_std = wczytaj_dane()
+
+BAZA = dict(
+    rozmiary=[X_train.shape[1], 64, 64, 1],
+    lr=0.001,
+    epoki=100,
+    batch=64,
+    aktywacja="relu",
+    init="xavier",
+    dropout=0.0
+)
+
+POWTORZENIA = 5
+wszystkie = []
+
+# PARAMETRY
+wszystkie += testuj_parametr("Warstwy", [
+    {"rozmiary":[X_train.shape[1], 64, 32, 16, 1]},
+    {"rozmiary":[X_train.shape[1], 128, 64, 32, 1]},
+    {"rozmiary":[X_train.shape[1], 256, 128, 64, 1]},
+    {"rozmiary":[X_train.shape[1], 128, 128, 64, 32, 1]},
+], X_train,y_train,X_test,y_test,y_mean,y_std, POWTORZENIA, BAZA)
+
+wszystkie += testuj_parametr("Neurony", [
+    {"rozmiary":[X_train.shape[1], 64, 32, 16, 8, 1]},
+    {"rozmiary":[X_train.shape[1], 128, 64, 32, 16, 1]},
+    {"rozmiary":[X_train.shape[1], 256, 128, 64, 32, 1]},
+    {"rozmiary":[X_train.shape[1], 512, 256, 128, 1]},
+], X_train,y_train,X_test,y_test,y_mean,y_std, POWTORZENIA, BAZA)
+
+wszystkie += testuj_parametr("Aktywacja", [
+    {"aktywacja":"relu"},
+    {"aktywacja":"tanh"},
+    {"aktywacja":"sigmoid"},
+    {"aktywacja":"elu"},
+], X_train,y_train,X_test,y_test,y_mean,y_std, POWTORZENIA, BAZA)
+
+wszystkie += testuj_parametr("LR", [
+    {"lr":0.01},
+    {"lr":0.005},
+    {"lr":0.001},
+    {"lr":0.0005},
+], X_train,y_train,X_test,y_test,y_mean,y_std, POWTORZENIA, BAZA)
+
+wszystkie += testuj_parametr("Batch", [
+    {"batch":16},
+    {"batch":32},
+    {"batch":64},
+    {"batch":128},
+], X_train,y_train,X_test,y_test,y_mean,y_std, POWTORZENIA, BAZA)
+
+wszystkie += testuj_parametr("Epoki", [
+    {"epoki":50},
+    {"epoki":100},
+    {"epoki":200},
+    {"epoki":300},
+], X_train,y_train,X_test,y_test,y_mean,y_std, POWTORZENIA, BAZA)
+
+wszystkie += testuj_parametr("Init", [
+    {"init":"he"},
+    {"init":"xavier"},
+    {"init":"mala"},
+    {"init":"duza"},
+], X_train,y_train,X_test,y_test,y_mean,y_std, POWTORZENIA, BAZA)
+
+wszystkie += testuj_parametr("Dropout", [
+    {"dropout":0.0},
+    {"dropout":0.1},
+    {"dropout":0.3},
+    {"dropout":0.5},
+], X_train,y_train,X_test,y_test,y_mean,y_std, POWTORZENIA, BAZA)
+
+pd.DataFrame(wszystkie).to_csv("wyniki_regresja.csv", index=False)
+
+print("\nGOTOWE → zapisano wyniki_regresja.csv")

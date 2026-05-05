@@ -1,0 +1,65 @@
+metoda,parametr,wartosc,acc_train,acc_test
+Drzewo decyzyjne,criterion (kryterium podziału),"criterion=gini, random_state=42",100.0,98.46
+Drzewo decyzyjne,criterion (kryterium podziału),"criterion=entropy, random_state=42",100.0,98.08
+Drzewo decyzyjne,criterion (kryterium podziału),"criterion=log_loss, random_state=42",100.0,98.08
+Drzewo decyzyjne,criterion (kryterium podziału),"criterion=gini, splitter=random, random_state=42",100.0,97.31
+Drzewo decyzyjne,max_depth (maks. głębokość),max_depth=3,80.93,78.46
+Drzewo decyzyjne,max_depth (maks. głębokość),max_depth=5,88.08,85.0
+Drzewo decyzyjne,max_depth (maks. głębokość),max_depth=10,98.23,96.54
+Drzewo decyzyjne,max_depth (maks. głębokość),max_depth=None,100.0,97.69
+Drzewo decyzyjne,min_samples_leaf (min obs. w liściu),min_samples_leaf=1,100.0,98.08
+Drzewo decyzyjne,min_samples_leaf (min obs. w liściu),min_samples_leaf=5,96.53,93.46
+Drzewo decyzyjne,min_samples_leaf (min obs. w liściu),min_samples_leaf=10,95.1,93.46
+Drzewo decyzyjne,min_samples_leaf (min obs. w liściu),min_samples_leaf=20,90.6,87.69
+Drzewo decyzyjne,min_samples_split (min obs. do podziału),min_samples_split=2,100.0,98.08
+Drzewo decyzyjne,min_samples_split (min obs. do podziału),min_samples_split=5,98.5,95.0
+Drzewo decyzyjne,min_samples_split (min obs. do podziału),min_samples_split=10,97.41,94.62
+Drzewo decyzyjne,min_samples_split (min obs. do podziału),min_samples_split=20,95.64,93.46
+Random Forest,n_estimators (liczba drzew),"n_estimators=10, random_state=42",99.86,91.92
+Random Forest,n_estimators (liczba drzew),"n_estimators=50, random_state=42",100.0,93.85
+Random Forest,n_estimators (liczba drzew),"n_estimators=100, random_state=42",100.0,95.38
+Random Forest,n_estimators (liczba drzew),"n_estimators=200, random_state=42",100.0,94.62
+Random Forest,max_depth (maks. głębokość),"max_depth=3, random_state=42",70.03,70.0
+Random Forest,max_depth (maks. głębokość),"max_depth=5, random_state=42",89.78,88.46
+Random Forest,max_depth (maks. głębokość),"max_depth=10, random_state=42",100.0,96.15
+Random Forest,max_depth (maks. głębokość),"max_depth=None, random_state=42",100.0,95.38
+Random Forest,min_samples_leaf (min obs. w liściu),"min_samples_leaf=1, random_state=42",100.0,95.38
+Random Forest,min_samples_leaf (min obs. w liściu),"min_samples_leaf=5, random_state=42",96.59,91.54
+Random Forest,min_samples_leaf (min obs. w liściu),"min_samples_leaf=10, random_state=42",93.05,90.38
+Random Forest,min_samples_leaf (min obs. w liściu),"min_samples_leaf=20, random_state=42",88.69,89.62
+Random Forest,criterion (kryterium podziału),"criterion=gini, random_state=42",100.0,95.38
+Random Forest,criterion (kryterium podziału),"criterion=entropy, random_state=42",100.0,95.77
+Random Forest,criterion (kryterium podziału),"criterion=log_loss, random_state=42",100.0,95.77
+Random Forest,criterion (kryterium podziału),"criterion=gini, max_features=sqrt, random_state=42",100.0,95.38
+KNN,n_neighbors (liczba sąsiadów k),n_neighbors=1,100.0,80.0
+KNN,n_neighbors (liczba sąsiadów k),n_neighbors=5,92.51,85.0
+KNN,n_neighbors (liczba sąsiadów k),n_neighbors=11,94.48,89.23
+KNN,n_neighbors (liczba sąsiadów k),n_neighbors=21,90.53,86.54
+KNN,weights (waga sąsiadów),weights=uniform,92.51,85.0
+KNN,weights (waga sąsiadów),weights=distance,100.0,85.0
+KNN,weights (waga sąsiadów),"weights=uniform, n_neighbors=3",91.55,81.15
+KNN,weights (waga sąsiadów),"weights=distance, n_neighbors=3",100.0,81.15
+KNN,metric (metryka odległości),metric=euclidean,92.51,85.0
+KNN,metric (metryka odległości),metric=manhattan,92.37,84.23
+KNN,metric (metryka odległości),metric=chebyshev,92.1,70.0
+KNN,metric (metryka odległości),metric=minkowski,92.51,85.0
+KNN,algorithm (algorytm wyszukiwania),algorithm=auto,92.51,85.0
+KNN,algorithm (algorytm wyszukiwania),algorithm=ball_tree,92.37,84.23
+KNN,algorithm (algorytm wyszukiwania),algorithm=kd_tree,92.37,85.0
+KNN,algorithm (algorytm wyszukiwania),algorithm=brute,92.51,85.0
+SVM,kernel (rodzaj jądra),kernel=linear,94.75,93.46
+SVM,kernel (rodzaj jądra),kernel=rbf,99.52,96.92
+SVM,kernel (rodzaj jądra),kernel=poly,99.93,98.85
+SVM,kernel (rodzaj jądra),kernel=sigmoid,76.02,77.69
+SVM,C (kara za błędy klasyfikacji),C=0.1,83.04,78.08
+SVM,C (kara za błędy klasyfikacji),C=1.0,99.52,96.92
+SVM,C (kara za błędy klasyfikacji),C=10.0,100.0,99.62
+SVM,C (kara za błędy klasyfikacji),C=100.0,100.0,99.62
+SVM,"degree (stopień wielomianu, kernel=poly)","kernel=poly, degree=2",98.71,98.08
+SVM,"degree (stopień wielomianu, kernel=poly)","kernel=poly, degree=3",99.93,98.85
+SVM,"degree (stopień wielomianu, kernel=poly)","kernel=poly, degree=4",100.0,99.62
+SVM,"degree (stopień wielomianu, kernel=poly)","kernel=poly, degree=5",100.0,99.62
+SVM,gamma (szerokość jądra RBF),"kernel=rbf, gamma=scale",99.52,96.92
+SVM,gamma (szerokość jądra RBF),"kernel=rbf, gamma=auto",92.51,91.15
+SVM,gamma (szerokość jądra RBF),"kernel=rbf, gamma=0.01",85.01,85.0
+SVM,gamma (szerokość jądra RBF),"kernel=rbf, gamma=0.1",96.39,95.38

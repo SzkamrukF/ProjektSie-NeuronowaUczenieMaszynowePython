@@ -1,0 +1,284 @@
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.svm import SVC
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
+import warnings
+warnings.filterwarnings("ignore")
+ 
+# 1. WCZYTANIE DANYCH
+def wczytaj_dane():
+    COLUMNS = ["buying", "maint", "doors", "persons", "lug_boot", "safety", "class"]
+    df = pd.read_csv(r'Dane\car.csv', names=COLUMNS)
+    df = df[df["buying"] != "Buying_Price"].reset_index(drop=True)
+    df = df[df["class"]  != "Car_Acceptability"].reset_index(drop=True)
+ 
+    X = pd.get_dummies(df.drop(columns=["class"])).values.astype(float)
+    y = df["class"].map({"unacc": 0, "acc": 1, "good": 2, "vgood": 3}).values.astype(int)
+ 
+    # Stratified split — zachowuje proporcje klas (ważne bo unacc dominuje)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.15, random_state=42, stratify=y
+    )
+    return X_train, X_test, y_train, y_test
+ 
+X_train, X_test, y_train, y_test = wczytaj_dane()
+print(f"Dane gotowe: train={len(X_train)}, test={len(X_test)}")
+NAZWY_KLAS = ["unacc", "acc", "good", "vgood"]
+ 
+# 2. FUNKCJA TESTUJĄCA JEDEN PARAMETR
+def testuj_parametr(nazwa_metody, nazwa_parametru, konfiguracje, ModelClass):
+    """
+    konfiguracje = lista słowników, np.:
+        [{"n_estimators": 10}, {"n_estimators": 50}, ...]
+    Dla każdej konfiguracji trenuje model i mierzy accuracy.
+    """
+    wyniki = []
+    print(f"\n{'='*65}")
+    print(f"  {nazwa_metody} | {nazwa_parametru}")
+    print(f"{'='*65}")
+    print(f"{'Wartość':>20} | {'Accuracy train':>14} | {'Accuracy test':>13}")
+    print("-" * 65)
+ 
+    for cfg in konfiguracje:
+        model = ModelClass(**cfg)
+        model.fit(X_train, y_train)
+ 
+        acc_tr = accuracy_score(y_train, model.predict(X_train)) * 100
+        acc_te = accuracy_score(y_test,  model.predict(X_test))  * 100
+ 
+        opis = ", ".join(f"{k}={v}" for k, v in cfg.items())
+        print(f"{opis:>20} | {acc_tr:>13.2f}% | {acc_te:>12.2f}%")
+ 
+        wyniki.append({
+            "metoda":      nazwa_metody,
+            "parametr":    nazwa_parametru,
+            "wartosc":     opis,
+            "acc_train":   round(acc_tr, 2),
+            "acc_test":    round(acc_te, 2),
+        })
+ 
+    return wyniki
+ 
+wszystkie_wyniki = []
+ 
+# METODA 1: DRZEWO DECYZYJNE
+print("\n" + "█"*65)
+print("  METODA 1: DRZEWO DECYZYJNE")
+print("█"*65)
+ 
+# Parametr 1: Kryterium podziału
+wszystkie_wyniki += testuj_parametr(
+    "Drzewo decyzyjne", "criterion (kryterium podziału)",
+    [{"criterion": "gini", "random_state": 42},
+     {"criterion": "entropy", "random_state": 42},
+     {"criterion": "log_loss", "random_state": 42},
+     {"criterion": "gini", "splitter": "random",  "random_state": 42}],
+    DecisionTreeClassifier
+)
+ 
+# Parametr 2: Maksymalna głębokość
+wszystkie_wyniki += testuj_parametr(
+    "Drzewo decyzyjne", "max_depth (maks. głębokość)",
+    [{"max_depth": 3},
+     {"max_depth": 5},
+     {"max_depth": 10},
+     {"max_depth": None}],
+    DecisionTreeClassifier
+)
+ 
+# Parametr 3: Minimalna liczba obserwacji w liściu
+wszystkie_wyniki += testuj_parametr(
+    "Drzewo decyzyjne", "min_samples_leaf (min obs. w liściu)",
+    [{"min_samples_leaf": 1},
+     {"min_samples_leaf": 5},
+     {"min_samples_leaf": 10},
+     {"min_samples_leaf": 20}],
+    DecisionTreeClassifier
+)
+ 
+# Parametr 4: min_samples_split (min obs. do podziału węzła)
+wszystkie_wyniki += testuj_parametr(
+    "Drzewo decyzyjne", "min_samples_split (min obs. do podziału)",
+    [{"min_samples_split": 2},
+     {"min_samples_split": 5},
+     {"min_samples_split": 10},
+     {"min_samples_split": 20}],
+    DecisionTreeClassifier
+)
+ 
+# METODA 2: RANDOM FOREST
+print("\n" + "█"*65)
+print("  METODA 2: RANDOM FOREST")
+print("█"*65)
+ 
+# Parametr 1: Liczba drzew w lesie
+wszystkie_wyniki += testuj_parametr(
+    "Random Forest", "n_estimators (liczba drzew)",
+    [{"n_estimators": 10,  "random_state": 42},
+     {"n_estimators": 50,  "random_state": 42},
+     {"n_estimators": 100, "random_state": 42},
+     {"n_estimators": 200, "random_state": 42}],
+    RandomForestClassifier
+)
+ 
+# Parametr 2: Maksymalna głębokość drzewa
+wszystkie_wyniki += testuj_parametr(
+    "Random Forest", "max_depth (maks. głębokość)",
+    [{"max_depth": 3,    "random_state": 42},
+     {"max_depth": 5,    "random_state": 42},
+     {"max_depth": 10,   "random_state": 42},
+     {"max_depth": None, "random_state": 42}],   # None = bez limitu
+    RandomForestClassifier
+)
+ 
+# Parametr 3: Minimalna liczba obserwacji w liściu
+wszystkie_wyniki += testuj_parametr(
+    "Random Forest", "min_samples_leaf (min obs. w liściu)",
+    [{"min_samples_leaf": 1,  "random_state": 42},
+     {"min_samples_leaf": 5,  "random_state": 42},
+     {"min_samples_leaf": 10, "random_state": 42},
+     {"min_samples_leaf": 20, "random_state": 42}],
+    RandomForestClassifier
+)
+ 
+# Parametr 4: Metryka podziału (kryterium)
+wszystkie_wyniki += testuj_parametr(
+    "Random Forest", "criterion (kryterium podziału)",
+    [{"criterion": "gini",     "random_state": 42},
+     {"criterion": "entropy",  "random_state": 42},
+     {"criterion": "log_loss", "random_state": 42},
+     {"criterion": "gini",     "max_features": "sqrt", "random_state": 42}],
+    RandomForestClassifier
+)
+ 
+# METODA 3: KNN (K NAJBLIŻSZYCH SĄSIADÓW)
+print("\n" + "█"*65)
+print("  METODA 3: KNN (K NAJBLIŻSZYCH SĄSIADÓW)")
+print("█"*65)
+ 
+# Parametr 1: Liczba sąsiadów k
+wszystkie_wyniki += testuj_parametr(
+    "KNN", "n_neighbors (liczba sąsiadów k)",
+    [{"n_neighbors": 1},
+     {"n_neighbors": 5},
+     {"n_neighbors": 11},
+     {"n_neighbors": 21}],
+    KNeighborsClassifier
+)
+ 
+# Parametr 2: Waga sąsiadów
+wszystkie_wyniki += testuj_parametr(
+    "KNN", "weights (waga sąsiadów)",
+    [{"weights": "uniform"},   # każdy sąsiad liczy się tak samo
+     {"weights": "distance"},  # bliżsi sąsiedzi mają większą wagę
+     {"weights": "uniform",  "n_neighbors": 3},
+     {"weights": "distance", "n_neighbors": 3}],
+    KNeighborsClassifier
+)
+ 
+# Parametr 3: Metryka odległości
+wszystkie_wyniki += testuj_parametr(
+    "KNN", "metric (metryka odległości)",
+    [{"metric": "euclidean"},   # odległość euklidesowa
+     {"metric": "manhattan"},   # odległość miejska (L1)
+     {"metric": "chebyshev"},   # maksymalna różnica na wymiarze
+     {"metric": "minkowski"}],  # uogólnienie euklidesowej
+    KNeighborsClassifier
+)
+ 
+# Parametr 4: Algorytm wyszukiwania sąsiadów
+wszystkie_wyniki += testuj_parametr(
+    "KNN", "algorithm (algorytm wyszukiwania)",
+    [{"algorithm": "auto"},
+     {"algorithm": "ball_tree"},
+     {"algorithm": "kd_tree"},
+     {"algorithm": "brute"}],
+    KNeighborsClassifier
+)
+ 
+# METODA 4: SVM (MASZYNA WEKTORÓW NOŚNYCH)
+print("\n" + "█"*65)
+print("  METODA 4: SVM (MASZYNA WEKTORÓW NOŚNYCH)")
+print("█"*65)
+ 
+# Parametr 1: Rodzaj kernela
+wszystkie_wyniki += testuj_parametr(
+    "SVM", "kernel (rodzaj jądra)",
+    [{"kernel": "linear"},
+     {"kernel": "rbf"},
+     {"kernel": "poly"},
+     {"kernel": "sigmoid"}],
+    SVC
+)
+ 
+# Parametr 2: Parametr C (kara za błędy)
+wszystkie_wyniki += testuj_parametr(
+    "SVM", "C (kara za błędy klasyfikacji)",
+    [{"C": 0.1},
+     {"C": 1.0},
+     {"C": 10.0},
+     {"C": 100.0}],
+    SVC
+)
+ 
+# Parametr 3: Stopień wielomianu (dla kernel='poly')
+wszystkie_wyniki += testuj_parametr(
+    "SVM", "degree (stopień wielomianu, kernel=poly)",
+    [{"kernel": "poly", "degree": 2},
+     {"kernel": "poly", "degree": 3},
+     {"kernel": "poly", "degree": 4},
+     {"kernel": "poly", "degree": 5}],
+    SVC
+)
+ 
+# Parametr 4: Gamma (szerokość jądra RBF)
+wszystkie_wyniki += testuj_parametr(
+    "SVM", "gamma (szerokość jądra RBF)",
+    [{"kernel": "rbf", "gamma": "scale"},
+     {"kernel": "rbf", "gamma": "auto"},
+     {"kernel": "rbf", "gamma": 0.01},
+     {"kernel": "rbf", "gamma": 0.1}],
+    SVC
+)
+ 
+# 3. PORÓWNANIE NAJLEPSZYCH MODELI
+print("\n" + "═"*65)
+print("  PORÓWNANIE NAJLEPSZYCH KONFIGURACJI KAŻDEJ METODY")
+print("═"*65)
+ 
+najlepsze = {
+    "Random Forest":     RandomForestClassifier(n_estimators=100, random_state=42),
+    "KNN":               KNeighborsClassifier(n_neighbors=5, weights="distance"),
+    "SVM":               SVC(kernel="rbf", C=10.0),
+    "Drzewo decyzyjne":  DecisionTreeClassifier(max_depth=10),
+}
+ 
+print(f"\n{'Metoda':>20} | {'Acc. train':>10} | {'Acc. test':>10}")
+print("-" * 50)
+ 
+for nazwa, model in najlepsze.items():
+    model.fit(X_train, y_train)
+    acc_tr = accuracy_score(y_train, model.predict(X_train)) * 100
+    acc_te = accuracy_score(y_test,  model.predict(X_test))  * 100
+    print(f"{nazwa:>20} | {acc_tr:>9.2f}% | {acc_te:>9.2f}%")
+ 
+# Szczegółowy raport dla najlepszego modelu (Random Forest)
+print("\n── Szczegółowy raport: Random Forest (n_estimators=100) ──")
+rf = RandomForestClassifier(n_estimators=100, random_state=42)
+rf.fit(X_train, y_train)
+y_pred = rf.predict(X_test)
+print(classification_report(y_test, y_pred, target_names=NAZWY_KLAS))
+print("Macierz pomyłek:")
+print(confusion_matrix(y_test, y_pred))
+ 
+# 4. ZAPIS WYNIKÓW
+df_wyniki = pd.DataFrame(wszystkie_wyniki)
+df_wyniki.to_csv("wyniki_ml_klasyfikacja.csv", index=False)
+ 
+print("\n" + "═"*65)
+print("  GOTOWE! Wyniki zapisane do wyniki_ml_klasyfikacja.csv")
+print("═"*65)

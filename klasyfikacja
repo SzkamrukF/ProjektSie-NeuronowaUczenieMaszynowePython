@@ -1,0 +1,373 @@
+import numpy as np
+import pandas as pd
+
+# PRZEGLĄD DANYCH
+
+COLUMNS = ["buying", "maint", "doors", "persons", "lug_boot", "safety", "class"]
+sciezka = r'Dane\car.csv'
+df = pd.read_csv(sciezka, names=COLUMNS)
+
+
+# Usuwanie zbędnego pierwszego wiersza tekstowego
+df = df[df["buying"] != "Buying_Price"].reset_index(drop=True)
+df = df[df["class"]  != "Car_Acceptability"].reset_index(drop=True)
+ 
+print(f"   Liczba wierszy: {len(df)}")
+print(f"   Liczba kolumn:        {len(df.columns)}")
+# Pierwsze wartości
+print(df.head)
+
+# Sprawdzenie braków
+print(df.isnull().sum())
+# Brak braków
+
+# Tutaj sprawdzam jak rozkłada się nasza zmienna docelowa - class
+print("\n Ile samochodów należy do każdej klasy?")
+print(df["class"].value_counts()) # WNIOSEK: Większośc danych wskakuje do unacc, więc musimy temu jakoś zapobiec
+# DANE
+def wczytaj_dane():
+    COLUMNS = ["buying", "maint", "doors", "persons", "lug_boot", "safety", "class"]
+    sciezka = r'Dane\car.csv'
+    df = pd.read_csv(sciezka, names=COLUMNS)
+    df = df[df["buying"] != "Buying_Price"].reset_index(drop=True)
+    df = df[df["class"]  != "Car_Acceptability"].reset_index(drop=True)
+
+    X = pd.get_dummies(df.drop(columns=["class"])).values.astype(float)
+    y = df["class"].map({"unacc": 0, "acc": 1, "good": 2, "vgood": 3}).values.astype(int)
+
+    np.random.seed(42)
+    indeksy = np.random.permutation(len(X)) #lista indeksów od 0 do len(X)-1, ale w losowej kolejności
+    n_test  = int(len(X) * 0.15) 
+    X_train = X[indeksy[n_test:]]
+    y_train = y[indeksy[n_test:]]
+    X_test  = X[indeksy[:n_test]]
+    y_test  = y[indeksy[:n_test]]
+    return X_train, y_train, X_test, y_test
+
+# FUNKCJE AKTYWACJI
+# funkcje aktywacji to matematyczne przekształcenia, które wprowadzają nieliniowość do sieci i decydują jak neuron przekazuje sygnał dalej
+def relu(x): return np.maximum(0, x)
+def relu_pochodna(x): return (x > 0).astype(float)
+
+def tanh_f(x): return np.tanh(x)
+def tanh_pochodna(x): return 1 - np.tanh(x) ** 2
+
+def sigmoid_f(x): return 1 / (1 + np.exp(-np.clip(x, -500, 500)))
+def sigmoid_pochodna(x):
+    s = sigmoid_f(x)
+    return s * (1 - s)
+
+def elu_f(x): return np.where(x > 0, x, np.exp(np.clip(x, -500, 0)) - 1)
+def elu_pochodna(x): return np.where(x > 0, 1.0, np.exp(np.clip(x, -500, 0)))
+
+AKTYWACJE = {
+    "relu":    (relu,      relu_pochodna),
+    "tanh":    (tanh_f,    tanh_pochodna),
+    "sigmoid": (sigmoid_f, sigmoid_pochodna),
+    "elu":     (elu_f,     elu_pochodna),
+}
+
+# SIEĆ
+def softmax(x): #to jest funkcja od prawdopodobieństwa
+    e = np.exp(x - np.max(x, axis=1, keepdims=True)) # najpierw odejmuję wartość maksymalną aby uniknąć zbyt dużej liczby co powodowałoby błąd
+    return e / np.sum(e, axis=1, keepdims=True) #prawdopodobieństwo 
+
+def inicjalizuj(rozmiary): #nadawanie losowych, początkowych wag i zerowych biasów. Wagi są skalowane metodą He (mnożenie przez pierwiastek), która jest dobra dla ReLU.
+    p = {}
+    for i in range(len(rozmiary) - 1):
+        p[f"W{i+1}"] = np.random.randn(rozmiary[i], rozmiary[i+1]) * np.sqrt(2.0 / rozmiary[i]) #inicjalizacja He wag
+        p[f"b{i+1}"] = np.zeros((1, rozmiary[i+1])) #zerowe biasy
+    return p
+
+def forward(X, p, L, aktywacja_fn): #mnożenie macierzy, dodawanie biasu, aktywacja
+    c = {"A0": X}
+    for i in range(1, L+1):
+        Z = c[f"A{i-1}"] @ p[f"W{i}"] + p[f"b{i}"]
+        c[f"Z{i}"] = Z
+        c[f"A{i}"] = aktywacja_fn(Z) if i < L else softmax(Z)
+    return c[f"A{L}"], c
+
+def backward(y, p, c, L, aktywacja_pochodna): #obliczanie gradientów dla wag i biasów, które są potrzebne do aktualizacji parametrów podczas treningu. Wykorzystuje różnicę między przewidywaniami a prawdziwymi etykietami (y) oraz pochodną funkcji aktywacji. Oparte na RR
+    g = {}
+    n = len(y)
+    dA = c[f"A{L}"].copy()
+    dA[range(n), y] -= 1
+    dA /= n
+    for i in range(L, 0, -1):
+        g[f"dW{i}"] = c[f"A{i-1}"].T @ dA
+        g[f"db{i}"] = np.sum(dA, axis=0, keepdims=True)
+        if i > 1:
+            dA = (dA @ p[f"W{i}"].T) * aktywacja_pochodna(c[f"Z{i-1}"])
+    return g
+
+def trenuj(X_train, y_train, X_test, y_test, # funkcja trenująca sieć, zwracająca dokładność na zbiorze treningowym i testowym. Zawiera różne parametry, które można dostosować. Zawiera zarówno w przód jak i w tył propagację.
+           rozmiary=[21,64,64,4],
+           aktywacja="relu",
+           lr=0.01,
+           epoki=200,
+           batch=64,
+           dropout=0.0,
+           seed=0):
+
+    np.random.seed(seed)
+    L = len(rozmiary) - 1
+    p = inicjalizuj(rozmiary)
+    n = len(X_train)
+    aktywacja_fn, aktywacja_pochodna = AKTYWACJE[aktywacja]
+
+    for _ in range(epoki):
+        idx = np.random.permutation(n)
+        for s in range(0, n, batch):
+            Xb = X_train[idx[s:s+batch]]
+            yb = y_train[idx[s:s+batch]]
+            wynik, cache = forward(Xb, p, L, aktywacja_fn)
+            if dropout > 0.0:
+                for i in range(1, L):
+                    maska = (np.random.rand(*cache[f"A{i}"].shape) > dropout)
+                    cache[f"A{i}"] = cache[f"A{i}"] * maska / (1 - dropout)
+            grady = backward(yb, p, cache, L, aktywacja_pochodna)
+            for i in range(1, L+1):
+                p[f"W{i}"] -= lr * grady[f"dW{i}"]
+                p[f"b{i}"] -= lr * grady[f"db{i}"]
+
+    wtr, _ = forward(X_train, p, L, aktywacja_fn)
+    wte, _ = forward(X_test,  p, L, aktywacja_fn)
+    return (np.mean(np.argmax(wtr, axis=1) == y_train),
+            np.mean(np.argmax(wte, axis=1) == y_test))
+
+
+def testuj_parametr(nazwa, wartosci, opisy, X_train, y_train, X_test, y_test, # funkcja testująca różne wartości jednego parametru, podczas gdy reszta parametrów pozostaje stała. Dla każdej wartości parametru trenuje model kilka razy (określonych przez powtorzenia) i oblicza średnią oraz najlepszą dokładność na zbiorze treningowym i testowym. Wyniki są drukowane w formacie tabeli i zwracane jako lista słowników gotowa do zapisania w CSV.
+                    powtorzenia=3, **stale):
+    """
+    Testuje jeden parametr dla wszystkich wartości.
+    Zwraca listę wyników gotową do zapisania w CSV.
+    """
+    wyniki = []
+    print(f"\n{'='*62}")
+    print(f"  {nazwa}")
+    print(f"{'='*62}")
+    print(f"{'Wartość':>12} | {'Śr. train':>10} | {'Naj. train':>10} | {'Śr. test':>10} | {'Naj. test':>10}")
+    print("-" * 62)
+
+    for wartosc, opis in zip(wartosci, opisy):
+        train_list, test_list = [], []
+        for seed in range(powtorzenia):
+            params = {**stale, **wartosc, "seed": seed}
+            acc_tr, acc_te = trenuj(X_train, y_train, X_test, y_test, **params)
+            train_list.append(acc_tr)
+            test_list.append(acc_te)
+
+        sr_tr  = np.mean(train_list) * 100
+        naj_tr = np.max(train_list)  * 100
+        sr_te  = np.mean(test_list)  * 100
+        naj_te = np.max(test_list)   * 100
+
+        print(f"{str(opis):>12} | {sr_tr:>9.2f}% | {naj_tr:>9.2f}% | {sr_te:>9.2f}% | {naj_te:>9.2f}%")
+        wyniki.append({
+            "parametr":  nazwa,
+            "wartosc":   str(opis),
+            "sr_train":  round(sr_tr, 2),
+            "naj_train": round(naj_tr, 2),
+            "sr_test":   round(sr_te, 2),
+            "naj_test":  round(naj_te, 2),
+        })
+    return wyniki
+
+# WCZYTAJ DANE
+X_train, y_train, X_test, y_test = wczytaj_dane()
+print(f"Dane gotowe: train={len(X_train)}, test={len(X_test)}")
+
+POWTORZENIA = 3
+wszystkie_wyniki = []
+
+# Domyślne (bazowe) ustawienia — przy każdym teście zmieniamy
+# TYLKO jeden parametr, reszta zostaje taka jak poniżej
+BAZA = dict(
+    rozmiary  = [21, 64, 64, 4],
+    aktywacja = "relu",
+    lr        = 0.01,
+    epoki     = 200,
+    batch     = 64,
+)
+
+#  PARAMETR 1: Liczba warstw ukrytych
+wyniki = testuj_parametr(
+    nazwa       = "PARAMETR 1: Liczba warstw ukrytych",
+    wartosci    = [
+        {"rozmiary": [21, 64, 4]},
+        {"rozmiary": [21, 64, 64, 4]},
+        {"rozmiary": [21, 64, 64, 64, 4]},
+        {"rozmiary": [21, 64, 64, 64, 64, 4]},
+    ],
+    opisy       = [1, 2, 3, 4],
+    X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test,
+    powtorzenia = POWTORZENIA,
+    **{k: v for k, v in BAZA.items() if k != "rozmiary"}
+)
+wszystkie_wyniki.extend(wyniki)
+
+# PARAMETR 2: Liczba neuronów w warstwie
+wyniki = testuj_parametr(
+    nazwa       = "PARAMETR 2: Liczba neuronów w warstwie",
+    wartosci    = [
+        {"rozmiary": [21, 16, 16, 4]},
+        {"rozmiary": [21, 32, 32, 4]},
+        {"rozmiary": [21, 64, 64, 4]},
+        {"rozmiary": [21, 128, 128, 4]},
+    ],
+    opisy       = [16, 32, 64, 128],
+    X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test,
+    powtorzenia = POWTORZENIA,
+    **{k: v for k, v in BAZA.items() if k != "rozmiary"}
+)
+wszystkie_wyniki.extend(wyniki)
+
+# PARAMETR 3: Funkcja aktywacji
+wyniki = testuj_parametr(
+    nazwa       = "PARAMETR 3: Funkcja aktywacji",
+    wartosci    = [
+        {"aktywacja": "relu"},
+        {"aktywacja": "tanh"},
+        {"aktywacja": "sigmoid"},
+        {"aktywacja": "elu"},
+    ],
+    opisy       = ["relu", "tanh", "sigmoid", "elu"],
+    X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test,
+    powtorzenia = POWTORZENIA,
+    **BAZA
+)
+wszystkie_wyniki.extend(wyniki)
+
+# PARAMETR 4: Learning rate (tempo uczenia)
+wyniki = testuj_parametr(
+    nazwa       = "PARAMETR 4: Learning rate",
+    wartosci    = [
+        {"lr": 0.1},
+        {"lr": 0.01},
+        {"lr": 0.001},
+        {"lr": 0.0001},
+    ],
+    opisy       = [0.1, 0.01, 0.001, 0.0001],
+    X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test,
+    powtorzenia = POWTORZENIA,
+    **BAZA
+)
+wszystkie_wyniki.extend(wyniki)
+
+# PARAMETR 5: Rozmiar batcha
+wyniki = testuj_parametr(
+    nazwa       = "PARAMETR 5: Rozmiar batcha",
+    wartosci    = [
+        {"batch": 16},
+        {"batch": 32},
+        {"batch": 64},
+        {"batch": 128},
+    ],
+    opisy       = [16, 32, 64, 128],
+    X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test,
+    powtorzenia = POWTORZENIA,
+    **BAZA
+)
+wszystkie_wyniki.extend(wyniki)
+
+# PARAMETR 6: Liczba epok
+wyniki = testuj_parametr(
+    nazwa       = "PARAMETR 6: Liczba epok",
+    wartosci    = [
+        {"epoki": 50},
+        {"epoki": 100},
+        {"epoki": 200},
+        {"epoki": 300},
+    ],
+    opisy       = [50, 100, 200, 300],
+    X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test,
+    powtorzenia = POWTORZENIA,
+    **BAZA
+)
+wszystkie_wyniki.extend(wyniki)
+
+# PARAMETR 7: Metoda inicjalizacji wag
+# Ten parametr wymaga osobnej funkcji — różne metody inicjalizacji
+# nie są parametrem funkcji trenuj(), więc testujemy go ręcznie
+
+print(f"\n{'='*62}")
+print("  PARAMETR 7: Metoda inicjalizacji wag")
+print(f"{'='*62}")
+print(f"{'Metoda':>12} | {'Śr. train':>10} | {'Naj. train':>10} | {'Śr. test':>10} | {'Naj. test':>10}")
+print("-" * 62)
+
+def inicjalizuj_metoda(rozmiary, metoda):
+    p = {}
+    for i in range(len(rozmiary) - 1):
+        n_we, n_wy = rozmiary[i], rozmiary[i+1]
+        if metoda == "he":
+            W = np.random.randn(n_we, n_wy) * np.sqrt(2.0 / n_we)
+        elif metoda == "xavier":
+            W = np.random.randn(n_we, n_wy) * np.sqrt(1.0 / n_we)
+        elif metoda == "mala":
+            W = np.random.randn(n_we, n_wy) * 0.01
+        elif metoda == "duza":
+            W = np.random.randn(n_we, n_wy) * 1.0
+        p[f"W{i+1}"] = W
+        p[f"b{i+1}"] = np.zeros((1, n_wy))
+    return p
+
+aktywacja_fn, aktywacja_pochodna = AKTYWACJE["relu"]
+
+for metoda in ["he", "xavier", "mala", "duza"]:
+    train_list, test_list = [], []
+    for seed in range(POWTORZENIA):
+        np.random.seed(seed)
+        rozmiary = [21, 64, 64, 4]
+        L = len(rozmiary) - 1
+        p = inicjalizuj_metoda(rozmiary, metoda)
+        n = len(X_train)
+        for _ in range(200):
+            idx = np.random.permutation(n)
+            for s in range(0, n, 64):
+                Xb = X_train[idx[s:s+64]]
+                yb = y_train[idx[s:s+64]]
+                wynik, cache = forward(Xb, p, L, aktywacja_fn)
+                grady = backward(yb, p, cache, L, aktywacja_pochodna)
+                for i in range(1, L+1):
+                    p[f"W{i}"] -= 0.01 * grady[f"dW{i}"]
+                    p[f"b{i}"] -= 0.01 * grady[f"db{i}"]
+        wtr, _ = forward(X_train, p, L, aktywacja_fn)
+        wte, _ = forward(X_test,  p, L, aktywacja_fn)
+        train_list.append(np.mean(np.argmax(wtr, axis=1) == y_train))
+        test_list.append(np.mean(np.argmax(wte, axis=1) == y_test))
+
+    sr_tr  = np.mean(train_list) * 100
+    naj_tr = np.max(train_list)  * 100
+    sr_te  = np.mean(test_list)  * 100
+    naj_te = np.max(test_list)   * 100
+
+    print(f"{metoda:>12} | {sr_tr:>9.2f}% | {naj_tr:>9.2f}% | {sr_te:>9.2f}% | {naj_te:>9.2f}%")
+    wszystkie_wyniki.append({
+        "parametr":  "PARAMETR 7: Metoda inicjalizacji wag",
+        "wartosc":   metoda,
+        "sr_train":  round(sr_tr, 2),
+        "naj_train": round(naj_tr, 2),
+        "sr_test":   round(sr_te, 2),
+        "naj_test":  round(naj_te, 2),
+    })
+
+# PARAMETR 8: Dropout
+wyniki = testuj_parametr(
+    nazwa       = "PARAMETR 8: Dropout",
+    wartosci    = [
+        {"dropout": 0.0},
+        {"dropout": 0.1},
+        {"dropout": 0.3},
+        {"dropout": 0.5},
+    ],
+    opisy       = [0.0, 0.1, 0.3, 0.5],
+    X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test,
+    powtorzenia = 3,
+    rozmiary=[21,64,64,4], aktywacja="relu", lr=0.01, epoki=200, batch=64
+)
+wszystkie_wyniki.extend(wyniki)
+
+# ZAPIS WSZYSTKICH WYNIKÓW
+pd.DataFrame(wszystkie_wyniki).to_csv("wyniki_wszystkie.csv", index=False)
+

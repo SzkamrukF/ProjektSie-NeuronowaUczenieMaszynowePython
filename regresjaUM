@@ -1,0 +1,202 @@
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.neighbors import KNeighborsRegressor
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
+from sklearn.metrics import r2_score
+
+#  1. PRZYGOTOWANIE DANYCH 
+def przygotuj_dane(path):
+    df = pd.read_csv(path)
+    df = df.drop(columns=["Posted On", "Point of Contact", "Area Locality", "Floor"])
+    df = pd.get_dummies(df)
+    X = df.drop(columns=["Rent"]).values.astype(float)
+    y = np.log1p(df["Rent"].values.astype(float))
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.15, random_state=42
+    )
+
+    scaler_x = StandardScaler()
+    X_train = scaler_x.fit_transform(X_train)
+    X_test  = scaler_x.transform(X_test)
+
+    y_mean, y_std = y_train.mean(), y_train.std()
+    y_train_scaled = (y_train - y_mean) / y_std
+    y_test_scaled  = (y_test  - y_mean) / y_std
+
+    return X_train, X_test, y_train_scaled, y_test_scaled, y_mean, y_std
+
+
+def policz_r2_real(y_true_sc, y_pred_sc, y_mean, y_std):
+    y_true = np.expm1(y_true_sc * y_std + y_mean)
+    y_pred = np.expm1(y_pred_sc * y_std + y_mean)
+    return r2_score(y_true, y_pred) * 100
+
+
+# 2. FUNKCJA DO ANALIZY PARAMETRÓW
+def analizuj_parametr(nazwa_metody, model_class, param_name, wartosci,
+                       X_tr, X_te, y_tr, y_te, y_m, y_s, fixed_params=None):
+    if fixed_params is None:
+        fixed_params = {}
+
+    print(f"\n>>> Parametr: {param_name}")
+    print(f"{'Wartość':>22} | {'R2 Train (%)':>12} | {'R2 Test (%)':>12}")
+    print("-" * 54)
+
+    for val in wartosci:
+        params = {**fixed_params, param_name: val}
+        model = model_class(**params)
+        model.fit(X_tr, y_tr)
+        r2_tr = policz_r2_real(y_tr, model.predict(X_tr), y_m, y_s)
+        r2_te = policz_r2_real(y_te, model.predict(X_te), y_m, y_s)
+        print(f"{str(val):>22} | {r2_tr:>12.2f} | {r2_te:>12.2f}")
+
+
+# 3. WCZYTANIE DANYCH
+path = r'Dane\House_Rent_Dataset.csv'
+X_train, X_test, y_train, y_test, y_mean, y_std = przygotuj_dane(path)
+
+
+# METODA 1: K-NEAREST NEIGHBORS
+print("=" * 60)
+print("METODA: K-NEAREST NEIGHBORS (KNN) – 4 PARAMETRY")
+print("=" * 60)
+
+# 1. Liczba sąsiadów
+analizuj_parametr("KNN", KNeighborsRegressor, "n_neighbors",
+                  [3, 7, 15, 30],
+                  X_train, X_test, y_train, y_test, y_mean, y_std)
+
+# 2. Wagi
+analizuj_parametr("KNN", KNeighborsRegressor, "weights",
+                  ['uniform', 'distance'],
+                  X_train, X_test, y_train, y_test, y_mean, y_std)
+
+# 3. Metryka odległości
+analizuj_parametr("KNN", KNeighborsRegressor, "metric",
+                  ['euclidean', 'manhattan', 'chebyshev', 'minkowski'],
+                  X_train, X_test, y_train, y_test, y_mean, y_std)
+
+# 4. Parametr p (Minkowski)
+analizuj_parametr("KNN", KNeighborsRegressor, "p",
+                  [1, 2, 3, 4],
+                  X_train, X_test, y_train, y_test, y_mean, y_std)
+
+
+# METODA 2: DECISION TREE
+print("\n" + "=" * 60)
+print("METODA: DECISION TREE (DRZEWO DECYZYJNE) – 4 PARAMETRY")
+print("=" * 60)
+
+fixed_dt = {"random_state": 42}
+
+# 1. Maksymalna głębokość
+analizuj_parametr("Decision Tree", DecisionTreeRegressor, "max_depth",
+                  [None, 5, 10, 20],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_dt)
+
+# 2. Minimalna liczba próbek w liściu
+analizuj_parametr("Decision Tree", DecisionTreeRegressor, "min_samples_leaf",
+                  [1, 5, 20, 50],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_dt)
+
+# 3. Kryterium podziału
+analizuj_parametr("Decision Tree", DecisionTreeRegressor, "criterion",
+                  ["squared_error", "friedman_mse", "absolute_error"],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_dt)
+
+# 4. Liczba cech przy podziale
+analizuj_parametr("Decision Tree", DecisionTreeRegressor, "max_features",
+                  [None, "sqrt", "log2", 0.5],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_dt)
+
+# METODA 3: RANDOM FOREST
+print("\n" + "=" * 60)
+print("METODA: RANDOM FOREST (LAS LOSOWY) – 4 PARAMETRY")
+print("=" * 60)
+
+fixed_rf = {"random_state": 42, "n_jobs": -1}
+
+# 1. Liczba drzew w lesie
+analizuj_parametr("Random Forest", RandomForestRegressor, "n_estimators",
+                  [10, 50, 100, 200],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_rf)
+
+# 2. Maksymalna głębokość drzewa
+analizuj_parametr("Random Forest", RandomForestRegressor, "max_depth",
+                  [None, 5, 10, 20],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_rf)
+
+# 3. Minimalna liczba próbek w liściu
+analizuj_parametr("Random Forest", RandomForestRegressor, "min_samples_leaf",
+                  [1, 5, 10, 20],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_rf)
+
+# 4. Liczba cech przy podziale
+analizuj_parametr("Random Forest", RandomForestRegressor, "max_features",
+                  [ "sqrt", "log2", 0.5],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_rf)
+
+
+# METODA 4: GRADIENT BOOSTING
+print("\n" + "=" * 60)
+print("METODA: GRADIENT BOOSTING – 4 PARAMETRY")
+print("=" * 60)
+
+fixed_gb = {"random_state": 42}
+
+# 1. Liczba drzew (estymatorów)
+analizuj_parametr("Gradient Boosting", GradientBoostingRegressor, "n_estimators",
+                  [50, 100, 200, 300],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_gb)
+
+# 2. Współczynnik uczenia (learning rate)
+analizuj_parametr("Gradient Boosting", GradientBoostingRegressor, "learning_rate",
+                  [0.01, 0.05, 0.1, 0.3],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_gb)
+
+# 3. Maksymalna głębokość drzewa
+analizuj_parametr("Gradient Boosting", GradientBoostingRegressor, "max_depth",
+                  [2, 3, 5, 7],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_gb)
+
+# 4. Fraction próbek przy budowie każdego drzewa (subsample)
+analizuj_parametr("Gradient Boosting", GradientBoostingRegressor, "subsample",
+                  [0.5, 0.7, 0.9, 1.0],
+                  X_train, X_test, y_train, y_test, y_mean, y_std,
+                  fixed_params=fixed_gb)
+
+# PODSUMOWANIE NAJLEPSZYCH WYNIKÓW
+print("\n" + "=" * 60)
+print("PODSUMOWANIE – najlepsze konfiguracje")
+print("=" * 60)
+
+najlepsze = [
+    ("KNN",               KNeighborsRegressor,    {"n_neighbors": 7, "weights": "distance", "metric": "euclidean"}),
+    ("Decision Tree",     DecisionTreeRegressor,  {"max_depth": 5, "min_samples_leaf": 20, "random_state": 42}),
+    ("Random Forest",     RandomForestRegressor,  {"n_estimators": 100, "max_depth": None, "max_features": "sqrt", "random_state": 42, "n_jobs": -1}),
+    ("Gradient Boosting", GradientBoostingRegressor, {"n_estimators": 200, "learning_rate": 0.1, "max_depth": 3, "random_state": 42}),
+]
+
+print(f"{'Metoda':<22} | {'R2 Train (%)':>12} | {'R2 Test (%)':>12}")
+print("-" * 52)
+for nazwa, cls, params in najlepsze:
+    m = cls(**params)
+    m.fit(X_train, y_train)
+    r2_tr = policz_r2_real(y_train, m.predict(X_train), y_mean, y_std)
+    r2_te = policz_r2_real(y_test,  m.predict(X_test),  y_mean, y_std)
+    print(f"{nazwa:<22} | {r2_tr:>12.2f} | {r2_te:>12.2f}")

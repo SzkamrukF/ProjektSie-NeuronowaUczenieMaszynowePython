@@ -1,0 +1,33 @@
+parametr,wartosc,sr_train,naj_train,sr_test,naj_test
+PARAMETR 1: Liczba warstw ukrytych,1,94.33,94.69,91.12,91.89
+PARAMETR 1: Liczba warstw ukrytych,2,98.8,98.98,95.11,95.75
+PARAMETR 1: Liczba warstw ukrytych,3,99.82,99.86,96.01,96.91
+PARAMETR 1: Liczba warstw ukrytych,4,100.0,100.0,95.5,96.53
+PARAMETR 2: Liczba neuronów w warstwie,16,96.3,97.35,93.95,95.37
+PARAMETR 2: Liczba neuronów w warstwie,32,97.14,97.48,93.56,94.98
+PARAMETR 2: Liczba neuronów w warstwie,64,98.8,98.98,95.11,95.75
+PARAMETR 2: Liczba neuronów w warstwie,128,99.41,99.46,95.37,96.14
+PARAMETR 3: Funkcja aktywacji,relu,98.8,98.98,95.11,95.75
+PARAMETR 3: Funkcja aktywacji,tanh,97.66,97.75,93.44,93.82
+PARAMETR 3: Funkcja aktywacji,sigmoid,80.24,81.48,78.76,80.31
+PARAMETR 3: Funkcja aktywacji,elu,97.75,98.23,94.72,95.75
+PARAMETR 4: Learning rate,0.1,100.0,100.0,98.07,99.23
+PARAMETR 4: Learning rate,0.01,98.8,98.98,95.11,95.75
+PARAMETR 4: Learning rate,0.001,83.25,83.46,80.57,81.47
+PARAMETR 4: Learning rate,0.0001,70.82,71.95,69.24,69.5
+PARAMETR 5: Rozmiar batcha,16,100.0,100.0,97.04,97.68
+PARAMETR 5: Rozmiar batcha,32,99.82,99.93,95.88,96.53
+PARAMETR 5: Rozmiar batcha,64,98.8,98.98,95.11,95.75
+PARAMETR 5: Rozmiar batcha,128,96.23,96.66,92.15,94.21
+PARAMETR 6: Liczba epok,50,90.42,90.74,88.55,90.73
+PARAMETR 6: Liczba epok,100,95.85,96.32,92.02,94.21
+PARAMETR 6: Liczba epok,200,98.8,98.98,95.11,95.75
+PARAMETR 6: Liczba epok,300,99.5,99.8,95.88,96.91
+PARAMETR 7: Metoda inicjalizacji wag,he,98.8,98.98,95.11,95.75
+PARAMETR 7: Metoda inicjalizacji wag,xavier,97.98,98.37,95.11,95.37
+PARAMETR 7: Metoda inicjalizacji wag,mala,70.18,70.18,69.11,69.11
+PARAMETR 7: Metoda inicjalizacji wag,duza,100.0,100.0,89.06,90.35
+PARAMETR 8: Dropout,0.0,98.8,98.98,95.11,95.75
+PARAMETR 8: Dropout,0.1,98.75,98.91,95.11,96.14
+PARAMETR 8: Dropout,0.3,98.75,98.98,95.11,96.14
+PARAMETR 8: Dropout,0.5,98.77,98.91,95.11,96.14
